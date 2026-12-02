@@ -1,20 +1,10 @@
-const supabaseOrigin = (() => {
-  try {
-    return process.env.NEXT_PUBLIC_SUPABASE_URL
-      ? new URL(process.env.NEXT_PUBLIC_SUPABASE_URL).origin
-      : ''
-  } catch {
-    return ''
-  }
-})()
-
 const contentSecurityPolicy = [
   "default-src 'self'",
   "img-src 'self' data: blob: https:",
   "style-src 'self' 'unsafe-inline'",
   "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
   "font-src 'self' data:",
-  `connect-src 'self' ${supabaseOrigin} https://vitals.vercel-insights.com`.trim(),
+  "connect-src 'self' https://vitals.vercel-insights.com",
   "frame-ancestors 'self'",
   "form-action 'self' https://wa.me",
 ].join('; ')

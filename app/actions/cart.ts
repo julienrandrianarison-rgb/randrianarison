@@ -1,13 +1,14 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
+import { getCurrentUser } from '@/lib/auth'
 import {
   MAX_LINE_QUANTITY,
   MAX_ORDER_QUANTITY,
   isValidLineQuantity,
   isValidProductId,
 } from '@/lib/cart-rules'
-import { createClient } from '@/lib/supabase/server'
+import { query, queryOne } from '@/lib/db'
 
 export type CartActionResult =
   | { ok: true }
@@ -20,61 +21,51 @@ const LOGIN_REQUIRED = {
   requiresLogin: true,
 } as const
 
-async function writeCartLine(productId: string, quantity: number): Promise<CartActionResult> {
-  const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-  if (!user) return LOGIN_REQUIRED
-
-  if (quantity > 0) {
-    const { data: product, error: productError } = await supabase
-      .from('products')
-      .select('id')
-      .eq('id', productId)
-      .eq('is_available', true)
-      .maybeSingle()
-
-    if (productError) return { ok: false, error: GENERIC_ERROR }
-    if (!product) return { ok: false, error: 'Cette bûche n’est plus disponible.' }
-  }
-
-  const { data: lines, error: linesError } = await supabase
-    .from('cart_items')
-    .select('product_id, quantity')
-    .eq('user_id', user.id)
-
-  if (linesError) return { ok: false, error: GENERIC_ERROR }
-
-  const otherLinesTotal = (lines ?? [])
-    .filter((line) => line.product_id !== productId)
-    .reduce((total, line) => total + line.quantity, 0)
-
-  if (otherLinesTotal + quantity > MAX_ORDER_QUANTITY) {
-    return {
-      ok: false,
-      error: `Votre panier ne peut pas dépasser ${MAX_ORDER_QUANTITY} bûches.`,
+async function writeCartLine(
+  userId: string,
+  productId: string,
+  quantity: number,
+): Promise<CartActionResult> {
+  try {
+    if (quantity > 0) {
+      const product = await queryOne(
+        'select id from public.products where id = $1 and is_available',
+        [productId],
+      )
+      if (!product) return { ok: false, error: 'Cette bûche n’est plus disponible.' }
     }
+
+    const other = await queryOne<{ total: number }>(
+      `select coalesce(sum(quantity), 0)::int as total
+         from public.cart_items
+        where user_id = $1 and product_id <> $2`,
+      [userId, productId],
+    )
+
+    if ((other?.total ?? 0) + quantity > MAX_ORDER_QUANTITY) {
+      return {
+        ok: false,
+        error: `Votre panier ne peut pas dépasser ${MAX_ORDER_QUANTITY} bûches.`,
+      }
+    }
+
+    if (quantity === 0) {
+      await query('delete from public.cart_items where user_id = $1 and product_id = $2', [
+        userId,
+        productId,
+      ])
+    } else {
+      await query(
+        `insert into public.cart_items (user_id, product_id, quantity, updated_at)
+         values ($1, $2, $3, now())
+         on conflict (user_id, product_id)
+         do update set quantity = excluded.quantity, updated_at = now()`,
+        [userId, productId, quantity],
+      )
+    }
+  } catch {
+    return { ok: false, error: GENERIC_ERROR }
   }
-
-  const result =
-    quantity === 0
-      ? await supabase
-          .from('cart_items')
-          .delete()
-          .eq('user_id', user.id)
-          .eq('product_id', productId)
-      : await supabase.from('cart_items').upsert(
-          {
-            user_id: user.id,
-            product_id: productId,
-            quantity,
-            updated_at: new Date().toISOString(),
-          },
-          { onConflict: 'user_id,product_id' },
-        )
-
-  if (result.error) return { ok: false, error: GENERIC_ERROR }
 
   revalidatePath('/', 'layout')
   return { ok: true }
@@ -88,23 +79,21 @@ export async function addToCartAction(
     return { ok: false, error: 'Quantité ou bûche invalide.' }
   }
 
-  const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getCurrentUser()
   if (!user) return LOGIN_REQUIRED
 
-  const { data: existing, error } = await supabase
-    .from('cart_items')
-    .select('quantity')
-    .eq('user_id', user.id)
-    .eq('product_id', productId)
-    .maybeSingle()
+  let currentQuantity = 0
+  try {
+    const existing = await queryOne<{ quantity: number }>(
+      'select quantity from public.cart_items where user_id = $1 and product_id = $2',
+      [user.id, productId],
+    )
+    currentQuantity = existing?.quantity ?? 0
+  } catch {
+    return { ok: false, error: GENERIC_ERROR }
+  }
 
-  if (error) return { ok: false, error: GENERIC_ERROR }
-
-  const currentQuantity = existing?.quantity ?? 0
-  return writeCartLine(productId, Math.min(currentQuantity + quantity, MAX_LINE_QUANTITY))
+  return writeCartLine(user.id, productId, Math.min(currentQuantity + quantity, MAX_LINE_QUANTITY))
 }
 
 export async function setCartQuantityAction(
@@ -117,5 +106,8 @@ export async function setCartQuantityAction(
     return { ok: false, error: 'Quantité ou bûche invalide.' }
   }
 
-  return writeCartLine(productId, quantity)
+  const user = await getCurrentUser()
+  if (!user) return LOGIN_REQUIRED
+
+  return writeCartLine(user.id, productId, quantity)
 }

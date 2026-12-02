@@ -6,7 +6,7 @@ import { SiteFooter } from '@/components/site-footer'
 import { SiteHeader } from '@/components/site-header'
 import { getCartCount } from '@/lib/cart'
 import { SITE } from '@/lib/site'
-import { createClient } from '@/lib/supabase/server'
+import { getCurrentUser } from '@/lib/auth'
 import './globals.css'
 
 const fraunces = Fraunces({
@@ -78,10 +78,7 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode
 }>) {
-  const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getCurrentUser()
   const cartCount = user ? await getCartCount(user.id) : 0
 
   return (

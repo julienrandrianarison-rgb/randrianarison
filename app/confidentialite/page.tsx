@@ -48,8 +48,8 @@ export default function PrivacyPage() {
       <section className="space-y-3">
         <h2 className="font-serif text-2xl">Prestataires et hébergement</h2>
         <p>
-          Les comptes et les données de commande sont hébergés par Supabase (base de données et
-          authentification). Le site est hébergé par Vercel. Ces prestataires ne reçoivent vos
+          Les comptes et les données de commande sont enregistrés dans une base de données
+          PostgreSQL hébergée chez Supabase. Le site est hébergé par Vercel. Ces prestataires ne reçoivent vos
           données que pour faire fonctionner le service.
         </p>
       </section>

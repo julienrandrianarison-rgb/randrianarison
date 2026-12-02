@@ -7,7 +7,7 @@ import { getCartLines } from '@/lib/cart'
 import { DELIVERY_FEE_AR } from '@/lib/cart-rules'
 import { formatAr } from '@/lib/format'
 import { whatsappLink } from '@/lib/site'
-import { createClient } from '@/lib/supabase/server'
+import { getCurrentUser } from '@/lib/auth'
 
 export const metadata: Metadata = {
   title: 'Mon panier',
@@ -15,10 +15,7 @@ export const metadata: Metadata = {
 }
 
 export default async function CartPage() {
-  const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getCurrentUser()
 
   if (!user) {
     return (

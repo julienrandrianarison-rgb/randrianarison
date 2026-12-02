@@ -2,15 +2,24 @@
 
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
+import { createSession, destroySession, hashPassword, verifyPassword } from '@/lib/auth'
+import { query, queryOne } from '@/lib/db'
 import { safeNextPath } from '@/lib/safe-next'
-import { SITE } from '@/lib/site'
-import { createClient } from '@/lib/supabase/server'
 
 export type AuthFormState = { error: string | null }
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const UNEXPECTED_ERROR = 'Une erreur inattendue est survenue. Réessayez dans un instant.'
 const RATE_LIMIT_ERROR = 'Trop de tentatives. Réessayez dans quelques minutes.'
+const INVALID_LOGIN = 'Adresse email ou mot de passe incorrect.'
+
+const MAX_FAILED_LOGINS = 10
+const LOGIN_WINDOW_MINUTES = 15
+
+// Hash factice : on vérifie quand même un mot de passe si l'email n'existe pas,
+// pour que le temps de réponse ne révèle pas quels comptes existent.
+const DUMMY_HASH =
+  'scrypt$16384$8$1$AAAAAAAAAAAAAAAAAAAAAA==$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=='
 
 function readCredentials(formData: FormData) {
   return {
@@ -43,34 +52,35 @@ export async function signUpAction(
     return { error: 'Acceptez les conditions générales de vente pour créer votre compte.' }
   }
 
-  const supabase = await createClient()
-  const { error } = await supabase.auth.signUp({
-    email,
-    password,
-    options: {
-      emailRedirectTo:
-        process.env.NEXT_PUBLIC_DEV_SUPABASE_REDIRECT_URL ?? `${SITE.url}/auth/callback`,
-      data: {
-        full_name: fullName,
-        newsletter_opt_in: newsletterOptIn ? 'true' : 'false',
-      },
-    },
-  })
-
-  if (error) {
-    if (error.code === 'weak_password') {
-      return { error: 'Ce mot de passe est trop faible. Essayez une phrase plus longue.' }
+  let userId: string
+  try {
+    const passwordHash = await hashPassword(password)
+    const created = await queryOne<{ id: string }>(
+      `with new_user as (
+         insert into public.users (email, password_hash)
+         values ($1, $2)
+         returning id
+       )
+       insert into public.profiles (id, full_name, newsletter_opt_in)
+       select id, $3, $4 from new_user
+       returning id`,
+      [email, passwordHash, fullName, newsletterOptIn],
+    )
+    if (!created) return { error: UNEXPECTED_ERROR }
+    userId = created.id
+    await createSession(userId)
+  } catch (error) {
+    // 23505 = adresse déjà utilisée. Même message générique pour ne pas révéler les comptes.
+    if ((error as { code?: string }).code === '23505') {
+      return {
+        error: 'Création du compte impossible. Vérifiez vos informations ou connectez-vous.',
+      }
     }
-    if (error.code === 'over_email_send_rate_limit' || error.code === 'over_request_rate_limit') {
-      return { error: RATE_LIMIT_ERROR }
-    }
-    // Same message for an existing address, so the form cannot be used to find accounts.
-    return {
-      error: 'Création du compte impossible. Vérifiez vos informations ou connectez-vous.',
-    }
+    return { error: UNEXPECTED_ERROR }
   }
 
-  redirect('/auth/sign-up-success')
+  revalidatePath('/', 'layout')
+  redirect('/compte')
 }
 
 export async function signInAction(
@@ -83,21 +93,34 @@ export async function signInAction(
   const next = safeNextPath(formData.get('next'))
 
   if (!EMAIL_PATTERN.test(email) || password.length === 0) {
-    return { error: 'Adresse email ou mot de passe incorrect.' }
+    return { error: INVALID_LOGIN }
   }
 
-  const supabase = await createClient()
-  const { error } = await supabase.auth.signInWithPassword({ email, password })
+  try {
+    const attempts = await queryOne<{ failures: number }>(
+      `select count(*)::int as failures
+         from public.login_attempts
+        where email = $1 and created_at > now() - make_interval(mins => $2)`,
+      [email, LOGIN_WINDOW_MINUTES],
+    )
+    if ((attempts?.failures ?? 0) >= MAX_FAILED_LOGINS) return { error: RATE_LIMIT_ERROR }
 
-  if (error) {
-    if (error.code === 'email_not_confirmed') {
-      return {
-        error: 'Confirmez d’abord votre adresse email : ouvrez le lien reçu par courriel.',
-      }
+    const user = await queryOne<{ id: string; password_hash: string }>(
+      'select id, password_hash from public.users where email = $1',
+      [email],
+    )
+    const valid = await verifyPassword(password, user?.password_hash ?? DUMMY_HASH)
+
+    if (!user || !valid) {
+      await query('insert into public.login_attempts (email) values ($1)', [email])
+      await query("delete from public.login_attempts where created_at < now() - interval '1 day'")
+      return { error: INVALID_LOGIN }
     }
-    if (error.code === 'over_request_rate_limit') return { error: RATE_LIMIT_ERROR }
-    if (error.status && error.status >= 500) return { error: UNEXPECTED_ERROR }
-    return { error: 'Adresse email ou mot de passe incorrect.' }
+
+    await query('delete from public.login_attempts where email = $1', [email])
+    await createSession(user.id)
+  } catch {
+    return { error: UNEXPECTED_ERROR }
   }
 
   revalidatePath('/', 'layout')
@@ -105,8 +128,7 @@ export async function signInAction(
 }
 
 export async function signOutAction() {
-  const supabase = await createClient()
-  await supabase.auth.signOut()
+  await destroySession()
   revalidatePath('/', 'layout')
   redirect('/')
 }

@@ -5,7 +5,7 @@ import { OrderCard } from '@/components/account/order-card'
 import { ProfileForm } from '@/components/account/profile-form'
 import { Button } from '@/components/ui/button'
 import { getOrders, getProfile } from '@/lib/account'
-import { createClient } from '@/lib/supabase/server'
+import { getCurrentUser } from '@/lib/auth'
 
 export const metadata: Metadata = {
   title: 'Mon compte',
@@ -18,10 +18,7 @@ type AccountPageProps = {
 
 export default async function AccountPage({ searchParams }: AccountPageProps) {
   const { commande } = await searchParams
-  const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getCurrentUser()
   if (!user) redirect('/auth/login?next=/compte')
 
   const [profile, orders] = await Promise.all([getProfile(user.id), getOrders(user.id)])

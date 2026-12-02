@@ -2,8 +2,9 @@
 
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
+import { getCurrentUser } from '@/lib/auth'
 import { MAX_ORDER_QUANTITY } from '@/lib/cart-rules'
-import { createClient } from '@/lib/supabase/server'
+import { query } from '@/lib/db'
 
 export type OrderFormState = { error: string | null }
 
@@ -29,16 +30,20 @@ export async function placeOrderAction(
   // Honeypot field: people never see it, so a filled value means a bot.
   if (formData.get('website')) return { error: FALLBACK_ERROR }
 
-  const supabase = await createClient()
-  const { error } = await supabase.rpc('place_order', {
-    p_customer_name: String(formData.get('customer_name') ?? ''),
-    p_customer_phone: String(formData.get('customer_phone') ?? ''),
-    p_delivery_address: String(formData.get('delivery_address') ?? ''),
-    p_notes: String(formData.get('notes') ?? ''),
-  })
+  const user = await getCurrentUser()
+  if (!user) return { error: ORDER_ERROR_MESSAGES.not_authenticated }
 
-  if (error) {
-    return { error: ORDER_ERROR_MESSAGES[error.message.trim()] ?? FALLBACK_ERROR }
+  try {
+    await query('select public.place_order($1, $2, $3, $4, $5)', [
+      user.id,
+      String(formData.get('customer_name') ?? ''),
+      String(formData.get('customer_phone') ?? ''),
+      String(formData.get('delivery_address') ?? ''),
+      String(formData.get('notes') ?? ''),
+    ])
+  } catch (error) {
+    const message = error instanceof Error ? error.message.trim() : ''
+    return { error: ORDER_ERROR_MESSAGES[message] ?? FALLBACK_ERROR }
   }
 
   revalidatePath('/', 'layout')

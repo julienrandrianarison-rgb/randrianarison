@@ -5,7 +5,7 @@ import { CheckoutForm } from '@/components/checkout/checkout-form'
 import { getCartLines } from '@/lib/cart'
 import { getProfile } from '@/lib/account'
 import { DELIVERY_FEE_AR } from '@/lib/cart-rules'
-import { createClient } from '@/lib/supabase/server'
+import { getCurrentUser } from '@/lib/auth'
 
 export const metadata: Metadata = {
   title: 'Commander',
@@ -13,10 +13,7 @@ export const metadata: Metadata = {
 }
 
 export default async function CheckoutPage() {
-  const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getCurrentUser()
   if (!user) redirect('/auth/login?next=/commander')
 
   const [lines, profile] = await Promise.all([getCartLines(user.id), getProfile(user.id)])

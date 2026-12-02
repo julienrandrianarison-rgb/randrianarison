@@ -1,5 +1,30 @@
+-- Comptes clients (authentification gérée par l'application, schéma public uniquement).
+create table public.users (
+  id uuid primary key default gen_random_uuid(),
+  email text not null check (email = lower(email) and char_length(email) <= 254),
+  password_hash text not null,
+  created_at timestamptz not null default now()
+);
+create unique index users_email_key on public.users (email);
+
+create table public.user_sessions (
+  token_hash text primary key,
+  user_id uuid not null references public.users(id) on delete cascade,
+  expires_at timestamptz not null,
+  created_at timestamptz not null default now()
+);
+create index user_sessions_user_idx on public.user_sessions (user_id);
+create index user_sessions_expires_idx on public.user_sessions (expires_at);
+
+create table public.login_attempts (
+  id bigint generated always as identity primary key,
+  email text not null,
+  created_at timestamptz not null default now()
+);
+create index login_attempts_email_created_idx on public.login_attempts (email, created_at desc);
+
 create table public.profiles (
-  id uuid primary key references auth.users(id) on delete cascade,
+  id uuid primary key references public.users(id) on delete cascade,
   full_name text not null default '' check (char_length(full_name) <= 120),
   phone text not null default '' check (char_length(phone) <= 30),
   newsletter_opt_in boolean not null default false,
@@ -23,7 +48,7 @@ create table public.products (
 );
 
 create table public.cart_items (
-  user_id uuid not null references auth.users(id) on delete cascade,
+  user_id uuid not null references public.users(id) on delete cascade,
   product_id uuid not null references public.products(id) on delete cascade,
   quantity integer not null check (quantity between 1 and 10),
   updated_at timestamptz not null default now(),
@@ -32,7 +57,7 @@ create table public.cart_items (
 
 create table public.orders (
   id uuid primary key default gen_random_uuid(),
-  user_id uuid not null references auth.users(id) on delete cascade,
+  user_id uuid not null references public.users(id) on delete cascade,
   status text not null default 'pending' check (status in ('pending', 'confirmed', 'delivered', 'cancelled')),
   customer_name text not null,
   customer_phone text not null,
@@ -58,67 +83,35 @@ create index orders_user_created_idx on public.orders (user_id, created_at desc)
 create index order_items_order_idx on public.order_items (order_id);
 create index cart_items_product_idx on public.cart_items (product_id);
 
+-- Sécurité : le site se connecte avec DB_USER (propriétaire des tables) via le serveur Next.js.
+-- On active RLS sans aucune politique et on retire tous les droits aux rôles de l'API Supabase
+-- (anon / authenticated) : les tables ne sont ainsi pas lisibles via l'API REST publique.
+alter table public.users enable row level security;
+alter table public.user_sessions enable row level security;
+alter table public.login_attempts enable row level security;
 alter table public.profiles enable row level security;
 alter table public.products enable row level security;
 alter table public.cart_items enable row level security;
 alter table public.orders enable row level security;
 alter table public.order_items enable row level security;
 
-revoke all on public.profiles, public.products, public.cart_items, public.orders, public.order_items from anon, authenticated;
-
-grant select on public.products to anon, authenticated;
-create policy "products_select_available" on public.products
-  for select to anon, authenticated using (is_available);
-
-grant select, insert, update on public.profiles to authenticated;
-create policy "profiles_select_own" on public.profiles
-  for select to authenticated using ((select auth.uid()) = id);
-create policy "profiles_insert_own" on public.profiles
-  for insert to authenticated with check ((select auth.uid()) = id);
-create policy "profiles_update_own" on public.profiles
-  for update to authenticated using ((select auth.uid()) = id) with check ((select auth.uid()) = id);
-
-grant select, insert, update, delete on public.cart_items to authenticated;
-create policy "cart_items_all_own" on public.cart_items
-  for all to authenticated using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);
-
-grant select on public.orders to authenticated;
-create policy "orders_select_own" on public.orders
-  for select to authenticated using ((select auth.uid()) = user_id);
-
-grant select on public.order_items to authenticated;
-create policy "order_items_select_own" on public.order_items
-  for select to authenticated using (
-    exists (
-      select 1 from public.orders o
-      where o.id = order_items.order_id and o.user_id = (select auth.uid())
-    )
-  );
-
-create or replace function public.handle_new_user()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+do $$
+declare
+  r text;
 begin
-  insert into public.profiles (id, full_name, newsletter_opt_in)
-  values (
-    new.id,
-    left(coalesce(new.raw_user_meta_data ->> 'full_name', ''), 120),
-    coalesce(new.raw_user_meta_data ->> 'newsletter_opt_in', '') = 'true'
-  )
-  on conflict (id) do nothing;
-  return new;
-end;
+  foreach r in array array['anon', 'authenticated'] loop
+    if exists (select 1 from pg_roles where rolname = r) then
+      execute format(
+        'revoke all on public.users, public.user_sessions, public.login_attempts, public.profiles, public.products, public.cart_items, public.orders, public.order_items from %I',
+        r
+      );
+    end if;
+  end loop;
+end
 $$;
 
-drop trigger if exists on_auth_user_created on auth.users;
-create trigger on_auth_user_created
-  after insert on auth.users
-  for each row execute function public.handle_new_user();
-
 create or replace function public.place_order(
+  p_user_id uuid,
   p_customer_name text,
   p_customer_phone text,
   p_delivery_address text,
@@ -126,11 +119,10 @@ create or replace function public.place_order(
 )
 returns uuid
 language plpgsql
-security definer
 set search_path = ''
 as $$
 declare
-  v_user uuid := auth.uid();
+  v_user uuid := p_user_id;
   v_order_id uuid;
   v_subtotal integer;
   v_quantity integer;
@@ -199,5 +191,15 @@ begin
 end;
 $$;
 
-revoke all on function public.place_order(text, text, text, text) from public, anon;
-grant execute on function public.place_order(text, text, text, text) to authenticated;
+do $$
+declare
+  r text;
+begin
+  execute 'revoke all on function public.place_order(uuid, text, text, text, text) from public';
+  foreach r in array array['anon', 'authenticated'] loop
+    if exists (select 1 from pg_roles where rolname = r) then
+      execute format('revoke all on function public.place_order(uuid, text, text, text, text) from %I', r);
+    end if;
+  end loop;
+end
+$$;

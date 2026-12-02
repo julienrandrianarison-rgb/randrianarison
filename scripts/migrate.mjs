@@ -6,17 +6,24 @@ import pg from 'pg'
 const MIGRATIONS_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'db', 'migrations')
 const MIGRATION_LOCK_KEY = 727001
 
+// Charge .env.local en développement local (sur Vercel, les variables sont déjà définies).
+try {
+  process.loadEnvFile?.(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '.env.local'))
+} catch {
+  // Pas de fichier .env.local : on utilise les variables d'environnement du système.
+}
+
 const connection = {
-  host: process.env.DB_HOST ?? 'aws-1-eu-west-1.pooler.supabase.com',
+  host: process.env.DB_HOST,
   port: Number(process.env.DB_PORT ?? 6543),
-  database: process.env.DB_NAME ?? 'randrianarison',
+  database: process.env.DB_NAME ?? 'randrianarsion',
   user: process.env.DB_USER,
   password: process.env.DB_PASSWORD,
-  ssl: { rejectUnauthorized: false },
+  ssl: process.env.DB_SSL === 'false' ? false : { rejectUnauthorized: false },
 }
 
 function hasCredentials() {
-  return Boolean(connection.user && connection.password)
+  return Boolean(connection.host && connection.user && connection.password)
 }
 
 async function listPendingMigrationFiles(client) {
@@ -48,8 +55,8 @@ async function applyMigration(client, file) {
 
 async function main() {
   if (!hasCredentials()) {
-    const message = 'Database migrations skipped: DB_USER and DB_PASSWORD are not set.'
-    if (process.env.VERCEL_ENV === 'production') {
+    const message = 'Database migrations skipped: DB_HOST, DB_USER and DB_PASSWORD are not set.'
+    if (process.env.VERCEL_ENV === 'production' || process.env.NODE_ENV === 'production') {
       console.error(message)
       process.exitCode = 1
       return

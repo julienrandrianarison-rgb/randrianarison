@@ -1,7 +1,8 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
-import { createClient } from '@/lib/supabase/server'
+import { getCurrentUser } from '@/lib/auth'
+import { query } from '@/lib/db'
 
 export type ProfileFormState = { error: string | null; saved: boolean }
 
@@ -22,23 +23,20 @@ export async function updateProfileAction(
     return { error: 'Indiquez un numéro de téléphone valide.', saved: false }
   }
 
-  const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getCurrentUser()
   if (!user) return { error: 'Connectez-vous pour modifier votre profil.', saved: false }
 
-  const { error } = await supabase.from('profiles').upsert(
-    {
-      id: user.id,
-      full_name: fullName,
-      phone,
-      newsletter_opt_in: newsletterOptIn,
-    },
-    { onConflict: 'id' },
-  )
-
-  if (error) {
+  try {
+    await query(
+      `insert into public.profiles (id, full_name, phone, newsletter_opt_in)
+       values ($1, $2, $3, $4)
+       on conflict (id) do update
+         set full_name = excluded.full_name,
+             phone = excluded.phone,
+             newsletter_opt_in = excluded.newsletter_opt_in`,
+      [user.id, fullName, phone, newsletterOptIn],
+    )
+  } catch {
     return { error: 'Enregistrement impossible pour le moment. Réessayez.', saved: false }
   }
 
