@@ -24,7 +24,7 @@ export default async function AccountPage({ searchParams }: AccountPageProps) {
   const [profile, orders] = await Promise.all([getProfile(user.id), getOrders(user.id)])
 
   return (
-    <section className="mx-auto max-w-6xl space-y-10 px-4 py-12 sm:px-6">
+    <section className="container-fluid space-y-10 py-12">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div className="space-y-1">
           <h1 className="font-serif text-4xl">Mon compte</h1>

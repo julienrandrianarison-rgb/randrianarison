@@ -23,9 +23,9 @@ export default async function CataloguePage({ searchParams }: CataloguePageProps
   const products = await getAvailableProducts(servings ?? undefined)
 
   return (
-    <section className="mx-auto max-w-6xl space-y-10 px-4 py-12 sm:px-6">
-      <header className="max-w-2xl space-y-3">
-        <h1 className="font-serif text-4xl text-balance">Nos bûches de Noël</h1>
+    <section className="container-fluid space-y-10 py-12">
+      <header className="max-w-3xl space-y-3">
+        <h1 className="font-serif text-4xl text-balance sm:text-5xl">Nos bûches de Noël</h1>
         <p className="text-muted-foreground">
           Onze saveurs en cinq tailles. Choisissez la taille de votre tablée, puis la saveur qui
           vous plaît.
@@ -43,9 +43,9 @@ export default async function CataloguePage({ searchParams }: CataloguePageProps
           Aucune bûche n’est disponible pour cette taille pour le moment.
         </p>
       ) : (
-        <ul className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        <ul className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
           {products.map((product) => (
-            <li key={product.id}>
+            <li key={product.id} className="h-full">
               <ProductCard product={product} />
             </li>
           ))}

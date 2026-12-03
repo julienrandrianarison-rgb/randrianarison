@@ -23,7 +23,7 @@ export default async function CheckoutPage() {
   const subtotalAr = lines.reduce((total, line) => total + line.product.price_ar * line.quantity, 0)
 
   return (
-    <section className="mx-auto max-w-6xl space-y-10 px-4 py-12 sm:px-6">
+    <section className="container-fluid space-y-10 py-12">
       <header className="space-y-2">
         <h1 className="font-serif text-4xl">Finaliser ma commande</h1>
         <p className="text-muted-foreground">

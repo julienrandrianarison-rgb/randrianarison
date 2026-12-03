@@ -19,7 +19,7 @@ export default async function CartPage() {
 
   if (!user) {
     return (
-      <section className="mx-auto max-w-2xl space-y-6 px-4 py-16 text-center sm:px-6">
+      <section className="mx-auto max-w-2xl space-y-6 py-16 text-center">
         <h1 className="font-serif text-4xl">Votre panier</h1>
         <p className="text-muted-foreground">
           Connectez-vous ou créez un compte pour constituer votre panier et suivre vos commandes.
@@ -43,7 +43,7 @@ export default async function CartPage() {
 
   if (lines.length === 0) {
     return (
-      <section className="mx-auto max-w-2xl space-y-6 px-4 py-16 text-center sm:px-6">
+      <section className="mx-auto max-w-2xl space-y-6 py-16 text-center">
         <h1 className="font-serif text-4xl">Votre panier est vide</h1>
         <p className="text-muted-foreground">Découvrez nos onze saveurs de bûches de Noël.</p>
         <Link href="/buches" className={buttonVariants({ size: 'lg' })}>
@@ -64,7 +64,7 @@ export default async function CartPage() {
   )
 
   return (
-    <section className="mx-auto max-w-6xl space-y-10 px-4 py-12 sm:px-6">
+    <section className="container-fluid space-y-10 py-12">
       <header className="space-y-2">
         <h1 className="font-serif text-4xl">Votre panier</h1>
         <p className="text-muted-foreground">

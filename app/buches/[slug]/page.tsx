@@ -51,7 +51,7 @@ export default async function ProductPage({ params }: ProductPageProps) {
   }
 
   return (
-    <article className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
+    <article className="container-fluid py-12">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{

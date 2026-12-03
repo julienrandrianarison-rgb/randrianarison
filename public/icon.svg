@@ -1,6 +1,14 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="14" fill="#173528"/>
-  <path d="M20 42c0-9 6-14 12-14s12 5 12 14" fill="none" stroke="#c9a35b" stroke-width="3" stroke-linecap="round"/>
-  <path d="M20 42h24" stroke="#f6efe4" stroke-width="3" stroke-linecap="round"/>
-  <path d="M32 16l1.8 4.2 4.2 1.8-4.2 1.8L32 28l-1.8-4.2-4.2-1.8 4.2-1.8z" fill="#c9a35b"/>
+  <circle cx="32" cy="32" r="31" fill="#173528"/>
+  <circle cx="32" cy="32" r="28" fill="none" stroke="#c9a35b" stroke-width="1.6"/>
+  <path d="M32 7.5l1.9 4.6 4.6 1.9-4.6 1.9L32 20.5l-1.9-4.6-4.6-1.9 4.6-1.9z" fill="#f3dca0"/>
+  <rect x="13" y="30" width="33" height="17" rx="7" fill="#5b3220"/>
+  <path d="M16.5 32.2q3.6 3.4 7.2 0t7.2 0 7.2 0 6 0" fill="none" stroke="#fff4dc" stroke-width="2.6" stroke-linecap="round"/>
+  <ellipse cx="46" cy="38.5" rx="6.2" ry="8.5" fill="#efd2a6" stroke="#4a2818" stroke-width="1.2"/>
+  <ellipse cx="46" cy="38.5" rx="3.6" ry="5.2" fill="none" stroke="#a9744a" stroke-width="1"/>
+  <path d="M19.5 31c-.6-5.5 4.8-8.6 9.4-5.6-2.6 3.4-5.6 5.6-9.4 5.6z" fill="#4f9a68"/>
+  <path d="M31 30.5c1-5.6 6.6-7 9.6-3.6-3 3.2-6.2 4.6-9.6 3.6z" fill="#3b7d52"/>
+  <circle cx="29.5" cy="29.4" r="2.2" fill="#d63a49"/>
+  <circle cx="26.6" cy="31" r="1.8" fill="#b92d3b"/>
+  <circle cx="32.2" cy="31" r="1.8" fill="#c8323f"/>
 </svg>

@@ -1,4 +1,6 @@
 import Link from 'next/link'
+import { Garland } from '@/components/festive'
+import { Logo } from '@/components/logo'
 import { DELIVERY_FEE_AR } from '@/lib/cart-rules'
 import { formatAr } from '@/lib/format'
 import { SITE, whatsappLink } from '@/lib/site'
@@ -11,13 +13,15 @@ export function SiteFooter() {
 
   return (
     <footer className="mt-24 bg-evergreen text-background">
-      <div className="mx-auto grid max-w-6xl gap-10 px-4 py-12 sm:px-6 md:grid-cols-3">
-        <div className="space-y-3">
-          <p className="font-serif text-2xl font-semibold">Randrianarison</p>
-          <p className="max-w-xs text-sm text-background/80">
-            Bûches de Noël artisanales, préparées à la commande. Livraison dès{' '}
-            {formatAr(DELIVERY_FEE_AR)}.
+      <Garland count={44} className="container-fluid" />
+      <div className="container-fluid grid gap-10 py-14 md:grid-cols-3">
+        <div className="space-y-4">
+          <Logo tone="light" />
+          <p className="max-w-sm text-sm text-background/80">
+            Bûches de Noël artisanales, préparées à la commande pour que chaque table
+            s’illumine. Livraison dès {formatAr(DELIVERY_FEE_AR)}.
           </p>
+          <p className="font-serif text-lg italic text-gold-soft">Joyeuses fêtes à tous ✦</p>
         </div>
 
         <div className="space-y-3 text-sm">
@@ -63,7 +67,7 @@ export function SiteFooter() {
         </div>
       </div>
       <div className="border-t border-background/15">
-        <p className="mx-auto max-w-6xl px-4 py-5 text-xs text-background/70 sm:px-6">
+        <p className="container-fluid py-5 text-xs text-background/70">
           © {year} Randrianarison. Tous droits réservés.
         </p>
       </div>
